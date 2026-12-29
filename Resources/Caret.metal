@@ -70,8 +70,9 @@ float2 toy(float3 p, constant Pose &u, bool glasses) {
     float left = limb(p,float3(-x,-.51+u.gait.y,u.gait.x));
     float right = limb(p,float3(x,-.51+u.gait.z,-u.gait.x));
     float d = join(left,right,.155);
-    if (p.z < 0 && abs(u.gait.x)<.001) {
-        float3 cheek = float3(abs(p.x)-.181,(p.y+.214)*1.07,(p.z+.268)*1.13);
+    if (p.z < 0) {
+        float sway = .38*u.gait.x*clamp(p.x/.18,-1.f,1.f);
+        float3 cheek = float3(abs(p.x)-.181,(p.y+.214)*1.07,(p.z+.268+sway)*1.13);
         d = join(d,length(cheek)-.218,.064);
     }
     float2 hit = float2(d,1);
@@ -167,10 +168,10 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         color = mix(color,float3(.27,.62,.99),u.detail.w*ink(patch,aa));
     }
     if (p.z < 0) {
-        if (abs(u.gait.x) >= .001) return color;
         // Keep the blue piping on the outer edge, even over the rounded back.
-        float3 back = float3(abs(p.x),p.y,0);
-        float border = join(limb(back,float3(.542,-.51,0)),limb(back,float3(-.542,-.51,0)),.155);
+        float3 back = float3(p.xy,0);
+        float x = .542+u.gait.w;
+        float border = join(limb(back,float3(-x,-.51+u.gait.y,0)),limb(back,float3(x,-.51+u.gait.z,0)),.155);
         return mix(blue,sky,ink(border+.087,aa));
     }
     float2 f = p.xy;

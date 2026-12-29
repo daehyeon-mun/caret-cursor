@@ -16,7 +16,7 @@ struct Pose {
     var detail = SIMD4<Float>.zero // mouth opening, brow lift, embarrassed blush, recline
 
     init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat, _ glasses: Glasses = .auto,
-         target: CGPoint? = nil) {
+         target: CGPoint? = nil, yaw: CGFloat = 0) {
         let t = Float(time), side = Float(facing)
         func ease(_ a: Float, _ b: Float) -> Float {
             let x = min(1, max(0, (t-a)/(b-a)))
@@ -27,6 +27,8 @@ struct Pose {
         }
         let breathe = sin(t*3.9)
         let gang = style == .gang
+        // Keep a sliver of cheek and the far foot visible in profile.
+        let bearing = Float(yaw) - 0.435*sin(Float(yaw))
         var gaze = side * 0.028
         let blink = t.truncatingRemainder(dividingBy: 2.9)
         var lids = max(0, 1-abs(blink-2.76)*11)
@@ -37,6 +39,7 @@ struct Pose {
         var bounce: Float = 0
         switch move {
         case .idle:
+            rotation.x = bearing
             rotation.y = 0.042*sin(t*2)
         case .walk, .run:
             let run = move == .run
@@ -45,7 +48,8 @@ struct Pose {
             let lift: Float = run ? 0.19 : 0.12
             gait = .init(step * (run ? 0.205 : 0.135), max(0,step)*lift, max(0,-step)*lift, -0.05*hop)
             rotation.y = step*0.112 - (run ? 0.21 : 0.07)*side
-            rotation.x += step*0.105 + side*0.11
+            rotation.x = bearing + step*0.085
+            rotation.z += cos(Float(yaw))*(run ? 0.13 : 0.055)
             rotation.w += hop*0.12-0.08
             bounce = hop * (run ? 0.23 : 0.09)
             hat.y = 0.09*sin(phase-1)
@@ -101,6 +105,7 @@ struct Pose {
             detail.y = up-lids
             hat.z = up*0.055
         case .drag:
+            rotation.x = bearing
             rotation.y = -side*0.34+0.065*sin(28*t)
             rotation.w = 1.12
             face.y = 2

@@ -27,7 +27,7 @@ Click the blue character in the menu bar or reopen the app to bring back the con
 
 | Your move | Caret's reaction |
 | --- | --- |
-| Move slowly, then quickly | Follow the blue dot at the pointer tip, then run |
+| Move slowly, then quickly | Turn with the pointer, walk, then run. Move up to see Caret from behind |
 | Left-click | Spot the click, hop onto it and spring back as the blue marks fade |
 | Right-click | Turn around, puff a cloud over the click and blush |
 | Middle-click | Jump in place |

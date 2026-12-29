@@ -80,7 +80,11 @@ struct RenderTests {
                 for i in 0..<(21 * Glasses.allCases.count) {
                     let time = Double(i % 21)*0.105
                     let mode = Glasses.allCases[i / 21]
-                    let pose = Pose(move,time,sin(time*7),hat,mode)
+                    let angle = time * 3
+                    let pose = Pose(move,time,sin(angle),hat,mode,yaw: angle)
+                    if move == .run || move == .walk || move == .drag {
+                        precondition(cos(Double(pose.rotation.x)-angle) > 0.86)
+                    }
                     switch mode {
                     case .auto: break
                     case .on: precondition(pose.shades.x == 0 && pose.shades.y == 0)

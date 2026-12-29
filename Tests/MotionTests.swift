@@ -180,6 +180,38 @@ struct MotionTests {
         precondition(m.move == .idle && m.target == nil)
     }
 
+    static func directions() {
+        for hz in [30,60,120] {
+            let dt = 1/Double(hz)
+            for i in 0..<8 {
+                let angle = Double(i) * .pi / 4
+                let m = Motion()
+                tick(m)
+                var p = home
+                for _ in 0..<(hz/2) {
+                    p.x += 240*dt*sin(angle)
+                    p.y -= 240*dt*cos(angle)
+                    let old = m.yaw
+                    tick(m,dt,p)
+                    precondition(abs((m.yaw-old).remainder(dividingBy: 2 * .pi)) <= 18*dt+1e-6)
+                }
+                precondition(m.move == .walk && cos(m.yaw-angle) > 0.999)
+                let bearing = m.yaw
+                tick(m,0.21,p)
+                precondition(m.yaw == bearing)
+                tick(m,0.5,p)
+                precondition(m.yaw == 0)
+            }
+        }
+        let m = Motion()
+        tick(m)
+        for i in 1...45 {
+            let p = CGPoint(x: home.x + Double(min(i,45-i)),y: home.y+Double(i)*7)
+            tick(m,1/60,p)
+            if i >= 20 { precondition(cos(m.yaw) < -0.95) }
+        }
+    }
+
     static func main() {
         durations()
         buttons()
@@ -187,6 +219,7 @@ struct MotionTests {
         edges()
         clickTargets()
         repeatClick()
-        print("6 motion test groups passed")
+        directions()
+        print("7 motion test groups passed")
     }
 }

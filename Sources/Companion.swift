@@ -63,7 +63,8 @@ final class Companion {
                            width: extent, height: extent)
         if overlay.frame != frame { overlay.setFrame(frame, display: false) }
         try desktop.show(motion.move, time: motion.elapsed, facing: motion.facing,
-                         hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt, target: motion.target)
+                         hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt,
+                         target: motion.target, yaw: motion.yaw)
         if !overlay.isVisible { overlay.orderFrontRegardless() }
     }
 }

@@ -79,11 +79,42 @@ final class Motion {
     }
     private(set) var move = Move.idle
     private(set) var elapsed = 0.0
-    private var heading: CGFloat = 0
+    private(set) var yaw: CGFloat = 0
+    private var lastBearing: CGFloat = 0
+    private var course = CGPoint.zero
+    private var stopped = 0.0
     private var displaySize: CGFloat = 1
     var facing: CGFloat {
-        guard move == .tap, let click else { return heading }
+        guard move == .tap, let click else { return sin(yaw) }
         return min(1,max(-1,(click.point.x-click.start.x)/(click.size*0.4)))
+    }
+
+    // AppKit's positive Y points away from the viewer. Turn along the shorter
+    // arc even when the pointer crosses the seam between +π and -π.
+    private func steer(dx: CGFloat, dy: CGFloat, dt: Double) {
+        let distance = hypot(dx,dy)
+        let turn: CGFloat
+        if distance > 0 {
+            stopped = 0
+            // Average nearby directions so single-pixel stair steps read as a diagonal.
+            let blend = 1-exp(-min(distance/2,dt*40))
+            course.x += (dx/distance-course.x)*blend
+            course.y += (dy/distance-course.y)*blend
+            guard hypot(course.x,course.y) > 0.08 else { return }
+            turn = atan2(course.x,-course.y)
+        } else {
+            stopped += dt
+            guard stopped > 0.28 else { return }
+            course = .zero
+            let t = min(1,(stopped-0.28)/0.36)
+            yaw = lastBearing*(1-t*t*(3-2*t))
+            return
+        }
+        let delta = (turn-yaw).remainder(dividingBy: 2 * .pi)
+        let limit = dt*18
+        yaw += max(-limit,min(limit,delta*(1-exp(-dt*21))))
+        yaw = yaw.remainder(dividingBy: 2 * .pi)
+        lastBearing = yaw
     }
 
     private var previous: CGPoint?
@@ -124,8 +155,7 @@ final class Motion {
         elapsed += dt
         let rate = max(dt, 0.001)
         speed += (min(3000, distance / rate) - speed) * (1 - exp(-rate * 14))
-        let direction = moving ? max(-1, min(1, dx / (rate * 100))) : 0
-        heading += (direction - heading) * (1 - exp(-rate * (moving ? 11 : 5)))
+        steer(dx: dx, dy: dy, dt: dt)
         displaySize = max(1,size)
         follow(pointer, screen, max(1, size), dt)
         previous = pointer

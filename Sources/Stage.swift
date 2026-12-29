@@ -18,16 +18,21 @@ final class Stage: NSView {
     required init?(coder: NSCoder) { nil }
 
     func show(_ move: Move, time: Double, facing: CGFloat, hat: Hat, glasses: Glasses = .auto, size: CGFloat, dt: Double,
-              target: CGPoint? = nil) throws {
+              target: CGPoint? = nil, yaw: CGFloat = 0) throws {
         self.target = target
-        var pose = Pose(move, time, facing, hat, glasses, target: target)
+        var pose = Pose(move, time, facing, hat, glasses, target: target, yaw: yaw)
         if let old = previous {
             // The short compression at impact must coincide with the click mark.
             let mix = Float(1-exp(-dt * (move == .tap ? 88 : 36)))
             for axis in 0..<4 {
                 var delta = pose.rotation[axis] - old.rotation[axis]
                 if axis < 3 { delta = remainderf(delta,2 * .pi) }
-                pose.rotation[axis] = old.rotation[axis] + mix * delta
+                var advance = mix * delta
+                if axis == 0 && move != .dizzy {
+                    let limit = Float(dt)*24
+                    advance = min(limit,max(-limit,advance))
+                }
+                pose.rotation[axis] = old.rotation[axis] + advance
             }
             let swing = Float(1-exp(-dt*16))
             // Keep the last hinge angle while fading out. An invisible
