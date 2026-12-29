@@ -13,7 +13,10 @@ struct Pose {
 
     var shades = SIMD4<Float>.zero  // lift, removal, gaze, blink
 
-    init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat, _ glasses: Glasses = .auto) {
+    var detail = SIMD4<Float>.zero // z: embarrassed blush, w: reclining
+
+    init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat, _ glasses: Glasses = .auto,
+         target: CGPoint? = nil) {
         let t = Float(time), side = Float(facing)
         func ease(_ a: Float, _ b: Float) -> Float {
             let x = min(1, max(0, (t-a)/(b-a)))
@@ -42,12 +45,26 @@ struct Pose {
             bounce = hop * (run ? 0.23 : 0.09)
             hat.y = 0.09*sin(phase-1)
             if run { face.y = 1 }
-        case .tap, .wink:
-            let tap = pulse(0, move == .tap ? 0.46 : 0.78)
-            rotation.w -= 0.21*pulse(0,0.24)
-            rotation.y = tap * (move == .tap ? -0.21 : 0.23)
+        case .tap:
+            let hop = Hop(time)
+            let air = Float(hop.height)
+            let press = Float(hop.squash)
+            rotation = .init(0,0,0.11*air,1+air*0.18-press)
+            gait.w = -0.20*air - 0.09*Float(hop.travel)
+            bounce = air
+            hat.y = 0.12*sin(24*t)*pulse(0,0.64)
+            hat.z = air*0.095
+            switch style {
+            case .none: face = .init(0,2,0.6,0)
+            case .santa: face = .init(1,1,0.9,0)
+            case .beanie: face = .init(2,5,0.8,0)
+            case .gang: face = .init(6,6,0.45,0)
+            }
+        case .wink:
+            let tap = pulse(0,0.78)
+            rotation.y = tap*0.23
             gait.y = tap*0.23
-            face = .init(move == .wink ? 2 : 1, 1, tap, 0)
+            face = .init(2,4,tap,0)
             hat.y = 0.115*sin(15*t)*tap
         case .jump, .wake:
             let up = pulse(0.12,0.5)
@@ -79,13 +96,18 @@ struct Pose {
             bounce = beat*0.17
             face = .init(5,1,1,0)
             hat.y = 0.08*sin(t*14)
-        case .sit, .sleep:
-            let nap = move == .sleep
-            rotation.w = (nap ? 0.59 : 1-0.2*ease(0,0.36)) + breathe*0.026
-            rotation.y = nap ? -0.18 : -0.065
-            rotation.z = nap ? 0.35 : -0.08
+        case .sit:
+            rotation.w = 1-0.2*ease(0,0.36)+breathe*0.026
+            rotation.y = -0.065
+            rotation.z = -0.08
             gait.w = -0.08
-            if nap { face = .init(3,2,0.6,-0.02) }
+        case .sleep:
+            let rest = ease(0,0.46)
+            rotation = .init(0,0,-0.94*rest,0.95+0.022*breathe)
+            gait.w = -0.08*rest
+            bounce = -0.19*rest
+            detail.w = rest
+            face = .init(3,2,0.52,0)
         case .stretch:
             let reach = pulse(0,1.5)
             rotation.w += 0.24*reach
@@ -93,15 +115,18 @@ struct Pose {
             gait.w = -0.15*reach
             face = .init(3,2,0.3,0)
         case .fart:
-            let turn = ease(0.13,0.61)-ease(1.55,2.09)
-            let puff = pulse(0.79,0.42)
-            rotation.x = turn*3.55
-            rotation.z = 0.07-0.36*turn
-            rotation.y = 0.1*sin(31*t)*turn
-            rotation.w += -0.19*pulse(0.49,0.37) + puff*0.11
-            bounce = 0.24*puff
-            face = t < 1.6 ? .init(3,3,1,0) : .init(2,1,1,0)
-            hat.z = 0.095*puff
+            let turn = ease(0.02,0.34)-ease(1.03,1.50)
+            let puff = pulse(0.42,0.38)
+            let direction: Float = (target?.x ?? 1) < 0 ? -1 : 1
+            let shy = ease(1.24,1.54)
+            rotation.x = -direction*(turn*2.73 + 0.16*shy)
+            rotation.z = 0.07-0.36*turn+0.18*shy
+            rotation.y = 0.09*sin(31*t)*turn+0.065*sin(9*t)*shy
+            rotation.w += -0.18*pulse(0.24,0.23)+puff*0.11-shy*0.08
+            bounce = 0.22*puff
+            face = .init(shy > 0 ? 8 : 3,shy > 0 ? 5 : 2,0.35+0.65*shy,0)
+            detail.z = shy
+            hat.z = 0.085*puff
         case .play:
             let chase = sin(t*6.28)
             rotation.y = -0.31*chase
@@ -120,16 +145,25 @@ struct Pose {
         case .idle:
             shades.x = gang ? 0 : ease(1.1,1.4)
             shades.z += sin(t*3.1)*0.021
-            if gang {
+            switch style {
+            case .none:
+                shades.y = 1
+                face = .init(0,5,0.75,0)
+            case .santa:
+                face = .init(t > 1.4 ? 1 : 0,t > 1.4 ? 1 : 0,0.65,0)
+            case .beanie:
+                shades.x = 1
+                face = .init(9,t < 0.85 ? 1 : 5,0.65,0)
+                rotation.y -= 0.12
+            case .gang:
                 shades.y = 1
                 rotation.y += 0.10*sin(t*6)
                 rotation.w += 0.055*sin(t*12)
-                face.x = 6
-                face.y = 4
-            } else if t > 1.6 && t < 2.2 { face.y = 1 }
+                face = .init(6,6,0.46,0)
+            }
         case .walk, .run:
             if move == .walk { shades.x = 1 }
-            if gang { face.y = 4; face.x = 6 }
+            if gang { face.y = 6; face.x = 6 }
         case .tap, .wink, .jump, .roll, .wake:
             shades.x = 1
             if move == .wake && t < 0.24 { face = .init(7,2,0.5,0) }
@@ -140,22 +174,24 @@ struct Pose {
         case .sit:
             shades.x = 1
             shades.y = ease(0.55,0.84)
-            face.x = gang ? 6 : 0
-            face.y = gang ? 4 : 5
-            face.z = gang ? 0 : 0.6
+            switch style {
+            case .gang: face = .init(6,6,0.45,0)
+            case .none: face = .init(0,5,0.75,0)
+            case .santa: face = .init(1,1,0.64,0)
+            case .beanie: face = .init(9,5,0.5,0)
+            }
             shades.z = 0.032*sin(t*2.5)
         case .play:
             shades.y = 1
             shades.z = 0.043*sin(t*6.28)
         case .fart:
-            shades.x = 1
-            if t > 2.27 { face = .init(7,2,1,0) }
+            shades.y = 1
         }
         if glasses != .auto {
             shades.x = glasses == .up ? 1 : 0
             shades.y = glasses == .off ? 1 : 0
         }
-        hat.w = (rotation.w-1)*0.78 + bounce + (style == .none ? 0.12 : 0)
+        hat.w = (rotation.w-1)*0.78 + bounce + (style == .none && move != .sleep ? 0.12 : 0)
     }
 }
 

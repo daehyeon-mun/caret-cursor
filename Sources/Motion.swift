@@ -1,11 +1,12 @@
 import Foundation
+import CoreGraphics
 
 enum Move: String, CaseIterable {
     case idle, walk, run, tap, wink, jump, drag, roll, dizzy, love, sit, stretch, sleep, wake, fart, play
 
     fileprivate var duration: Double? {
         switch self {
-        case .tap: return 0.5
+        case .tap: return 0.64
         case .roll: return 0.65
         case .wink, .jump, .wake: return 0.8
         case .stretch: return 1.5
@@ -18,8 +19,51 @@ enum Move: String, CaseIterable {
     }
 }
 
+// One clock drives lateral travel, airtime and compression in the rig.
+struct Hop {
+    let travel: Double
+    let height: Double
+    let squash: Double
+
+    init(_ time: Double) {
+        func phase(_ a: Double, _ b: Double) -> Double {
+            min(1, max(0, (time-a)/(b-a)))
+        }
+        func arc(_ p: Double) -> Double { 4*p*(1-p) }
+        let forward = phase(0.045,0.22)
+        let back = phase(0.31,0.57)
+        travel = forward - back
+        height = 0.60*arc(forward) + 0.43*arc(back)
+        squash = 0.14*arc(phase(0,0.055)) + 0.25*arc(phase(0.21,0.32))
+            + 0.13*arc(phase(0.56,0.64))
+    }
+}
+
 final class Motion {
-    private(set) var center = CGPoint(x: 0, y: 0)
+    private var restingCenter = CGPoint.zero
+    private var click: (point: CGPoint, placement: CGPoint, size: CGFloat)?
+
+    // The resting follower keeps tracking during a gesture. Only the displayed
+    // position commits to the sampled click, then rejoins the moving pointer.
+    var center: CGPoint {
+        guard let click else { return restingCenter }
+        func smooth(_ t: Double) -> Double {
+            let u = min(1,max(0,t))
+            return u*u*(3-2*u)
+        }
+        let amount = move == .tap
+            ? Hop(elapsed).travel
+            : smooth(elapsed/0.28) - smooth((elapsed-1.54)/0.96)
+        return CGPoint(x: restingCenter.x+(click.placement.x-restingCenter.x)*amount,
+                       y: restingCenter.y+(click.placement.y-restingCenter.y)*amount)
+    }
+
+    // Stage units are hundredths of the displayed character height.
+    var target: CGPoint? {
+        guard let click else { return nil }
+        return CGPoint(x: 100*(click.point.x-click.placement.x)/click.size,
+                       y: 100*(click.point.y-click.placement.y)/click.size)
+    }
     private(set) var move = Move.idle
     private(set) var elapsed = 0.0
     private(set) var facing: CGFloat = 0
@@ -41,6 +85,7 @@ final class Motion {
     }
 
     private func start(_ next: Move) {
+        click = nil
         move = next
         elapsed = 0
         preview = false
@@ -79,7 +124,17 @@ final class Motion {
             wiggle = Wiggle()
         }
         if clicks & 7 != 0 {
-            start(clicks & 1 != 0 ? .tap : clicks & 2 != 0 ? .wink : .jump)
+            start(clicks & 1 != 0 ? .tap : clicks & 2 != 0 ? .fart : .jump)
+            if move == .tap || move == .fart {
+                let side: CGFloat = restingCenter.x < pointer.x ? -1 : 1
+                let size = max(1,size)
+                let x = pointer.x + (move == .tap ? 0 : side * size * 0.68)
+                let y = pointer.y + size * (move == .tap ? 0.245 : 0.06)
+                let margin = size*0.50
+                let placement = CGPoint(x: min(screen.maxX-margin,max(screen.minX+margin,x)),
+                                        y: min(screen.maxY-margin,max(screen.minY+margin,y)))
+                click = (pointer, placement, size)
+            }
             return
         }
         let performing = elapsed + 1e-9 < (move.duration ?? (preview ? 2 : 0))
@@ -157,14 +212,14 @@ final class Motion {
             let value = lag < 0.01 ? goal : goal + (position < goal ? -lag : lag)
             return min(high - margin, max(low + margin, value))
         }
-        center.x = axis(center.x, target.x, screen.origin.x, maxX)
-        center.y = axis(center.y, target.y, screen.origin.y, maxY)
+        restingCenter.x = axis(restingCenter.x, target.x, screen.origin.x, maxX)
+        restingCenter.y = axis(restingCenter.y, target.y, screen.origin.y, maxY)
         // A fast approach can use up the horizontal clearance before the turn finishes.
-        let dx = center.x - p.x
-        if hypot(dx, center.y - p.y) < margin && screen.size.height >= 4 * margin {
+        let dx = restingCenter.x - p.x
+        if hypot(dx, restingCenter.y - p.y) < margin && screen.size.height >= 4 * margin {
             let lift = sqrt(margin * margin - dx * dx)
             let y = p.y + arc * lift
-            center.y = y < screen.origin.y + margin || y > maxY - margin ? p.y - arc * lift : y
+            restingCenter.y = y < screen.origin.y + margin || y > maxY - margin ? p.y - arc * lift : y
         }
     }
 }

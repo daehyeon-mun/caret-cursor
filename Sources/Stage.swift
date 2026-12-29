@@ -8,6 +8,7 @@ final class Stage: NSView {
     private var action = Move.idle
     private var time = 0.0
     private var extent: CGFloat = 0
+    private var target: CGPoint?
 
     init(_ renderer: ToyRenderer) {
         self.renderer = renderer
@@ -16,8 +17,10 @@ final class Stage: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ move: Move, time: Double, facing: CGFloat, hat: Hat, glasses: Glasses = .auto, size: CGFloat, dt: Double) throws {
-        var pose = Pose(move, time, facing, hat, glasses)
+    func show(_ move: Move, time: Double, facing: CGFloat, hat: Hat, glasses: Glasses = .auto, size: CGFloat, dt: Double,
+              target: CGPoint? = nil) throws {
+        self.target = target
+        var pose = Pose(move, time, facing, hat, glasses, target: target)
         if let old = previous {
             let mix = Float(1-exp(-dt * 36))
             for axis in 0..<4 {
@@ -26,8 +29,16 @@ final class Stage: NSView {
                 pose.rotation[axis] = old.rotation[axis] + mix * delta
             }
             let swing = Float(1-exp(-dt*16))
-            pose.shades.x = old.shades.x + (pose.shades.x-old.shades.x)*swing
-            pose.shades.y = old.shades.y + (pose.shades.y-old.shades.y)*swing
+            // Keep the last hinge angle while fading out. An invisible
+            // pair can move directly to its new hinge angle before fading in.
+            if pose.shades.y == 1 {
+                pose.shades.x = old.shades.x
+            } else if old.shades.y < 1 {
+                pose.shades.x = old.shades.x + (pose.shades.x-old.shades.x)*swing
+            }
+            let fade = Float(min(1,dt/0.20))
+            pose.shades.y = old.shades.y + min(fade,max(-fade,pose.shades.y-old.shades.y))
+            pose.detail = old.detail + (pose.detail-old.detail)*mix
             pose.gait = old.gait + (pose.gait-old.gait)*mix
             pose.hat.w = old.hat.w + (pose.hat.w-old.hat.w)*mix
         }
@@ -70,19 +81,31 @@ final class Stage: NSView {
         }
         switch action {
         case .fart:
-            for i in 0..<3 {
-                let f = (t-0.84-Double(i)*0.13)/0.97
-                guard f > 0, f < 1 else { continue }
+            let aim = target ?? CGPoint(x: 65,y: 0)
+            let side: Double = aim.x < 0 ? -1 : 1
+            let mint = NSColor(srgbRed: 0.68,green: 0.89,blue: 0.48,alpha: 1)
+            let lime = NSColor(srgbRed: 0.84,green: 0.95,blue: 0.58,alpha: 1)
+            // A narrow burst travels from the rump to the click. The front
+            // opens out into a ring, with smaller flecks trailing behind.
+            for i in 0..<14 {
+                let index = Double(i)
+                let age = t-0.45-index*0.021
+                guard age > 0 && age < 0.94 else { continue }
+                let travel = min(1,age/0.32)
+                let spread = max(0,(age-0.24)/0.70)
+                let radius = (1-pow(1-spread,2))*(i < 8 ? 46.0 : 29.0)
+                let angle = index*2.4
+                let x = aim.x+(10*side-aim.x)*pow(1-travel,2)+cos(angle)*radius
+                let y = aim.y+(-10-aim.y)*pow(1-travel,2)+sin(angle)*radius+17*spread
+                let r = min(1,age*9)*(1-spread*0.65)*(i < 8 ? 12+3*sin(angle) : 6)
                 c.saveGState()
-                c.setAlpha(min(1,(1-f)*2.4))
+                c.setAlpha((1-spread*spread)*0.84)
                 c.beginTransparencyLayer(auxiliaryInfo: nil)
-                let x = 6+78*sqrt(f), y = -14+f*48+sin(9*f+Double(i))*6
-                let r = (8+sin(f*3)*12)*(1-Double(i)*0.21)
-                let mint = NSColor(srgbRed: 0.69, green: 0.90, blue: 0.53, alpha: 1)
-                for (dx,dy) in [(-0.55,0.0),(0.12,0.46),(0.55,-0.12),(0,-0.37)] {
-                    disc(x+r*dx,y+r*dy,0.66*r,mint)
-                }
-                disc(x,y+r*0.73,0.14*r,.white)
+                let color = i.isMultiple(of: 3) ? lime : mint
+                disc(x,y,r,color)
+                disc(x+r*0.65,y-r*0.18,r*0.65,color)
+                disc(x-r*0.46,y+r*0.64,r*0.54,color)
+                if i.isMultiple(of: 2) { disc(x-r*0.29,y+r*0.54,r*0.17,.white) }
                 c.endTransparencyLayer()
                 c.restoreGState()
             }
@@ -112,7 +135,7 @@ final class Stage: NSView {
             let x = 56*sin(phase), y = -36+abs(cos(phase))*75
             disc(x,y,10,.systemOrange)
             disc(x-3,y+4,2.6,.white)
-        case .tap, .jump, .wake:
+        case .jump, .wake:
             let rise = min(1,t*2.2)
             for x in [-1.0,1.0] where rise < 1 {
                 symbol("sparkle",x*(38+rise*18),rise*37,21*sin(.pi*rise),.systemYellow)

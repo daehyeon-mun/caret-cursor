@@ -52,12 +52,16 @@ final class Companion {
             if overlay.isVisible { overlay.orderOut(nil) }
             return
         }
+        // Context menus sit above normal windows. Keep the click-through
+        // puff visible over the menu during the right-click reaction.
+        let level: NSWindow.Level = motion.move == .fart ? .init(rawValue: NSWindow.Level.popUpMenu.rawValue+1) : .statusBar
+        if overlay.level != level { overlay.level = level }
         let p = motion.center
-        let frame = NSRect(x: (p.x-size*1.17).rounded(), y: (p.y-size).rounded(),
-                           width: ceil(size*2.34), height: size*2)
+        let frame = NSRect(x: (p.x-size*1.5).rounded(), y: (p.y-size).rounded(),
+                           width: ceil(size*3), height: size*2)
         if overlay.frame != frame { overlay.setFrame(frame, display: false) }
         try desktop.show(motion.move, time: motion.elapsed, facing: motion.facing,
-                         hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt)
+                         hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt, target: motion.target)
         if !overlay.isVisible { overlay.orderFrontRegardless() }
     }
 }

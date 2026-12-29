@@ -19,14 +19,14 @@ struct MotionTests {
 
     static func durations() {
         let durations: [Move: Double] = [.fart: 2.5, .dizzy: 2, .love: 1.8, .jump: 0.8,
-                                        .tap: 0.5, .wink: 0.8, .roll: 0.65, .wake: 0.8,
+                                        .tap: 0.64, .wink: 0.8, .roll: 0.65, .wake: 0.8,
                                         .stretch: 1.5, .play: 3]
         for (action, duration) in durations {
             for hz in [20, 60, 120] {
                 let m = Motion()
                 tick(m)
                 m.trigger(action)
-                for frame in 1..<Int((duration * Double(hz)).rounded()) {
+                for frame in 1..<Int((duration * Double(hz)).rounded(.up)) {
                     let p = CGPoint(x: home.x + (frame % 2 == 0 ? 60 : -60), y: home.y)
                     tick(m, 1 / Double(hz), p)
                     precondition(m.move == action && abs(m.elapsed - Double(frame) / Double(hz)) < 1e-8)
@@ -39,7 +39,7 @@ struct MotionTests {
 
     static func buttons() {
         let m = Motion()
-        for (mask, action) in [(1, Move.tap), (2, .wink), (4, .jump)] {
+        for (mask, action) in [(1, Move.tap), (2, .fart), (4, .jump)] {
             m.trigger(.play)
             tick(m, clicks: mask)
             precondition(m.move == action && m.elapsed == 0)
@@ -128,11 +128,37 @@ struct MotionTests {
         precondition(hypot(m.center.x - edge.x, m.center.y - edge.y) > height / 2)
     }
 
+    static func clickTargets() {
+        for hz in [30,60,120] {
+            for p in [home,CGPoint(x: right-40, y: 200)] {
+                let m = Motion()
+                tick(m,0.1,p)
+                for mask in [1,2] {
+                    tick(m,0.01,p,clicks:mask)
+                    precondition(m.move == (mask == 1 ? .tap : .fart))
+                    let target = m.target!
+                    if mask == 1 {
+                        precondition(target.x == 0)
+                    } else { precondition((p == home) == (target.x < 0)) }
+                    let contact = mask == 1 ? 0.27 : 0.90
+                    for _ in 0..<Int(Double(hz)*contact) {
+                        tick(m,1/Double(hz),CGPoint(x:p.x-18,y:p.y+12))
+                    }
+                    precondition(abs(m.center.x+target.x*height/100-p.x) < 0.01)
+                    precondition(abs(m.center.y+target.y*height/100-p.y) < 0.01)
+                    tick(m,3,p)
+                    precondition(m.target == nil)
+                }
+            }
+        }
+    }
+
     static func main() {
         durations()
         buttons()
         gestures()
         edges()
-        print("4 motion test groups passed")
+        clickTargets()
+        print("5 motion test groups passed")
     }
 }

@@ -55,7 +55,7 @@ struct Controls: View {
                     let selected = preferences.hat == hat
                     Button {
                         preferences.hat = hat
-                        perform(.tap)
+                        perform(.idle)
                     } label: {
                         VStack(spacing: 2) {
                             Image(nsImage: icons[hat.rawValue]).resizable().frame(width: 54, height: 54)

@@ -8,6 +8,7 @@ struct Pose {
     float4 face;     // eye style, mouth style, blush, frame offset
     float4 hat;      // type, flop, bounce, vertical offset of the whole toy
     float4 shades;   // lift, removal, gaze, blink
+    float4 detail;   // expression controls, embarrassed blush, rest
 };
 
 float2 turn(float2 p, float a) {
@@ -44,13 +45,13 @@ float capsule(float2 p,float2 a,float2 b) {
 }
 
 float3 framePoint(float3 p, constant Pose &u) {
-    float a = u.shades.x, remove = u.shades.y;
+    float a = u.shades.x;
     bool bare = u.hat.x < .5;
     p.y -= .119 + u.face.w*(1-a) + (bare ? .277 : .328)*a + .08*sin(a*3.14159);
-    p.z -= .575 + (bare ? -.131 : .018)*a + .13*sin(a*3.14159) + remove*.17;
+    p.z -= .575 + (bare ? -.131 : .018)*a + .13*sin(a*3.14159);
     p.yz = turn(p.yz,a*.31);
     p.z += p.x*p.x*.55;
-    return p/max(.018f,1-remove*remove);
+    return p;
 }
 
 float sunglasses(float3 p, constant Pose &u) {
@@ -61,10 +62,10 @@ float sunglasses(float3 p, constant Pose &u) {
     float shape = max(frame,abs(g.z)-.014)-.017;
     float side = capsule(float2(abs(g.x),g.z),float2(.338,0),float2(.461,-.18));
     shape = min(shape,length(float2(side,g.y-.036))-.023);
-    return shape*max(.018f,1-u.shades.y*u.shades.y)*.78;
+    return shape*.78;
 }
 
-float2 toy(float3 p, constant Pose &u) {
+float2 toy(float3 p, constant Pose &u, bool glasses) {
     float x = .542+u.gait.w;
     float left = limb(p,float3(-x,-.51+u.gait.y,u.gait.x));
     float right = limb(p,float3(x,-.51+u.gait.z,-u.gait.x));
@@ -74,7 +75,7 @@ float2 toy(float3 p, constant Pose &u) {
         d = join(d,length(cheek)-.218,.064);
     }
     float2 hit = float2(d,1);
-    if (u.shades.y < .995) hit = nearest(hit,sunglasses(p,u),5);
+    if (glasses) hit = nearest(hit,sunglasses(p,u),5);
     if (u.hat.x > 2.5) {
         // Sideways flat bill, button, folded bandana and brass hoop.
         float3 hoop = p - float3(-.558,-.056,.305);
@@ -119,6 +120,13 @@ float2 toy(float3 p, constant Pose &u) {
 
 float ink(float d, float aa) { return 1-smoothstep(-aa,aa,d); }
 
+// A round lobe mirrored at the notch and a tangent to the pointed tip.
+float heart(float2 p) {
+    float2 lobe = float2(abs(p.x)-.062,p.y-.039);
+    return lobe.y > min(0.f,-1.073f*lobe.x)
+        ? length(lobe)-.067 : dot(lobe,float2(.731,-.682))-.067;
+}
+
 float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     constexpr float3 sky(.733,.867,1), blue(.015,.395,.898), navy(.004,.176,.489);
     constexpr float3 pink(1,.37,.48), white(1,.99,1);
@@ -132,6 +140,9 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         float2 h = float2(g.x-sign(g.x)*.196,g.y);
         float stripe = capsule(h,float2(-.063,-.059),float2(-.023,.062))-.031;
         float3 lens = mix(gang ? denim : navy,gang ? float3(.18,.22,.29) : blue,saturate(.72+g.y*2));
+        if (u.face.x == 5 && u.shades.x < .5) {
+            return mix(lens,float3(1,.19,.40),ink(heart(h*1.15),aa));
+        }
         return mix(lens,white,ink(stripe,aa));
     }
     if (id == 9) return gold;
@@ -147,6 +158,12 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         return mix(float3(.93,.084,.147),white,ink(diamond,aa));
     }
     float3 color = mix(blue,sky,smoothstep(.68-aa,.68+aa,abs(n.z)));
+    if (u.detail.w > 0 && n.y < -.6 && p.y < -.61) {
+        // Soles face the viewer when the toy lies on its back.
+        float2 sole = float2(abs(p.x)-.46,p.z);
+        float patch = length(sole*float2(1,1.18))-.197;
+        color = mix(color,float3(.27,.62,.99),u.detail.w*ink(patch,aa));
+    }
     if (p.z < 0) {
         if (abs(u.gait.x) >= .001) return color;
         // Keep the blue piping on the outer edge, even over the rounded back.
@@ -156,9 +173,17 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     }
     float2 f = p.xy;
     f.y += .078;
-    float2 eye = float2(f.x-sign(f.x)*.195,f.y-.179);
-    float blush = length(float2((abs(f.x)-.347)*.57,f.y-.038));
-    color = mix(color,pink,u.face.z*ink(blush-.053,aa));
+    float2 eye = float2(f.x-sign(f.x)*.204,f.y-.164);
+    float blush = length(float2((abs(f.x)-.327)*.61,f.y-.022));
+    color = mix(color,float3(1,.45,.57),u.face.z*(1-smoothstep(.026,.092,blush)));
+    color = mix(color,float3(1,.58,.68),u.face.z*.58*ink(blush-.045,aa));
+    if (u.detail.z > 0) {
+        float heat = 1-smoothstep(.025,.31,length(float2((abs(f.x)-.259)*.67,f.y-.015)));
+        color = mix(color,float3(1,.305,.386),heat*u.detail.z*.88);
+        float2 stripe = float2(fract((abs(f.x)-f.y*.35)*21)-.5,f.y-.029);
+        float hatching = max(abs(stripe.x)*.052-.009,abs(stripe.y)-.045);
+        color = mix(color,float3(.95,.07,.14),ink(hatching,aa)*u.detail.z*ink(abs(abs(f.x)-.298)-.075,aa));
+    }
     if (gang) {
         float2 scar = turn(f-float2(.368,-.024),.61);
         float cut = capsule(scar,float2(0,-.09),float2(0,.09))-.014;
@@ -167,34 +192,44 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     }
     int eyes = int(u.face.x);
     float2 pupil = eye-float2(u.shades.z,0);
-    float3 dark = float3(.016,.084,.225);
+    float3 dark = float3(.028,.067,.174);
     float3 pigment = dark;
     float mark;
     if (eyes == 1 || (eyes == 2 && f.x>0)) {
-        mark = capsule(float2(abs(eye.x),eye.y),float2(0,.042),float2(.078,-.016))-.024;
-    } else if (eyes == 3 || u.shades.w>.7) {
-        mark = max(abs(eye.x)-.078,abs(eye.y+ .027-3.8*eye.x*eye.x)-.021);
+        float x = min(abs(eye.x),.078f);
+        mark = length(float2(abs(eye.x)-x,eye.y-.036+9*x*x))-.024;
+    } else if (eyes == 3 || eyes == 8 || u.shades.w>.7) {
+        float x = min(abs(eye.x),.076f);
+        mark = length(float2(abs(eye.x)-x,eye.y+.023-5.5*x*x))-.020;
     } else if (eyes == 4) {
         mark = capsule(abs(eye),float2(.0),float2(.063))-.024;
     } else if (eyes == 5) {
-        float2 h=float2(abs(eye.x),eye.y);
-        mark = min(length(h-float2(.047,.035))-.059,capsule(h,float2(.044,.017),float2(0,-.053))-.044);
-        pigment = float3(1,.095,.326);
+        mark = heart(eye);
+        pigment = float3(1,.08,.315);
     } else {
-        float wide = eyes == 7 ? 1.25 : 1;
-        pupil.y /= 1-.74*u.shades.w;
-        mark = length(pupil*float2(1,.764))-.074*wide;
-        if (eyes == 6) mark=max(mark,eye.y-.033-eye.x*sign(f.x)*.45);
-        float highlights = min(length(pupil-float2(-.022,.032))-.025,length(pupil-float2(.028,-.039))-.012);
-        pigment = mix(dark,white,ink(highlights,aa));
+        float radius = eyes == 7 ? .099 : .09;
+        float2 q = pupil;
+        q.y = (q.y+.007)/(1-.74*u.shades.w);
+        mark = length(q*float2(1,.84))-radius;
+        if (eyes == 6) mark = max(mark,eye.y-.055-eye.x*sign(f.x)*.50);
+        if (eyes == 9 && f.x>0) {
+            mark = capsule(float2(abs(eye.x),eye.y),float2(0,.025),float2(.074,-.012))-.022;
+        } else {
+            float glints = min(length(q-float2(-.028,.038))-.032,length(q-float2(.039,-.032))-.014);
+            float3 iris = mix(dark,float3(.105,.36,.68),1-smoothstep(-.103,-.029,q.y));
+            pigment = mix(iris,white,ink(glints,aa));
+        }
     }
-    if (u.shades.x+u.shades.y > .23) color = mix(color,pigment,ink(mark,aa));
-    if (eyes == 6 || eyes == 7) {
-        float slope = eyes == 6 ? .046 : -.032;
-        float brow = capsule(float2(eye.x*sign(f.x),eye.y),float2(-.079,.104-slope),float2(.081,.104+slope))-.019;
-        color = mix(color,dark,ink(brow,aa));
+    color = mix(color,pigment,ink(mark,aa));
+    if (eyes == 6 || eyes == 7 || eyes == 8) {
+        float2 brow = float2(eye.x*sign(f.x),eye.y);
+        float slope = eyes == 6 ? .039 : -.023;
+        float y = eyes == 6 ? (f.x>0 ? .101 : .124) : .126;
+        float x = clamp(brow.x,-.056f,.056f);
+        float line = length(float2(brow.x-x,brow.y-y-slope*x/.056+3*x*x))-.015;
+        color = mix(color,dark,ink(line,aa));
     }
-    float2 m=f+float2(0,.106);
+    float2 m=f+float2(0,.066+(eyes == 0 && u.face.y == 0 ? .053 : 0));
     float mouth = capsule(float2(abs(m.x),m.y),float2(0),float2(.11,0))-.025;
     int expression = int(u.face.y);
     if (expression == 0) {
@@ -202,20 +237,59 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         float2 v=normalize(float2(.83,-.56));
         mouth = length(a-.21*(a.x*(-v.y) > -a.y*v.x ? v : normalize(a)))-.039;
     } else if (expression == 1) {
-        mouth = max(length(m*float2(.83,1))-.135,m.y-.028);
+        mouth = max(length(m*float2(.82,1))-.114,m.y-.018+1.1*m.x*m.x)-.009;
     } else if (expression == 2) {
-        mouth = length(m*float2(1.14,1))-.068;
+        mouth = length(m*float2(1.14,1))-.049;
     } else if (expression == 3) {
         mouth = max(abs(m.x)-.136,abs(m.y-.024*cos(43*m.x))-.02);
     } else if (expression == 4) {
         mouth = max(abs(m.x)-.134,abs(m.y-.026-1.9*(m.x+.066)*(m.x+.066))-.024);
     } else if (expression == 5) {
-        float2 lip = float2(abs(m.x)-.065,m.y-.026);
-        mouth = max(abs(lip.x)-.066,abs(lip.y-6*lip.x*lip.x)-.02);
+        float2 lip = float2(abs(m.x)-.052,m.y);
+        float x = clamp(lip.x,-.052f,.052f);
+        mouth = length(float2(lip.x-x,lip.y+.016-12*x*x))-.019;
+    }
+    if (expression == 6) {
+        float y = .016 + 1.62*(m.x+.051)*(m.x+.051);
+        mouth = max(length(m*float2(.78,1))-.108,m.y-y);
+        float tooth = max(abs(m.x-.07)-.031-.49*m.y,m.y-.029);
+        color = mix(color,white,ink(max(mouth+.008,tooth),aa));
+        mouth = max(mouth,-tooth);
     }
     color = mix(color,navy,ink(mouth,aa));
-    if (expression == 1) color = mix(color,pink,ink(max(mouth+.014,length(m-float2(.015,-.142))-.084),aa));
+    if (expression == 1) color = mix(color,pink,ink(max(mouth+.014,length(m-float2(.009,-.127))-.077),aa));
     return color;
+}
+
+float4 traceCaret(float3 origin, float3 ray, float3 scale, float px, constant Pose &u, bool glasses) {
+    float t = .27;
+    float2 hit;
+    float3 p;
+    for (int i=0; i<88; i++) {
+        p = origin+t*ray;
+        hit = toy(p,u,glasses);
+        if (hit.x < max(.0008f,px*.17f)) break;
+        t += hit.x*.78;
+        if (t>3.15) return float4(0);
+    }
+    if (hit.x > max(.0015f,px*.3f)) return float4(0);
+    float2 e = float2(.002,0);
+    float3 n = normalize(float3(toy(p+e.xyy,u,glasses).x-toy(p-e.xyy,u,glasses).x,
+        toy(p+e.yxy,u,glasses).x-toy(p-e.yxy,u,glasses).x,
+        toy(p+e.yyx,u,glasses).x-toy(p-e.yyx,u,glasses).x));
+    float3 albedo = paint(p,n,hit.y,px*.69,u);
+    float occ = saturate((.12-toy(p+n*.12,u,glasses).x)*3.5 + (.31-toy(p+n*.31,u,glasses).x)*.68);
+    n = normalize(n/scale);
+    n.xz = turn(n.xz,-u.rotation.x);
+    n.yz = turn(n.yz,u.rotation.z);
+    n.xy = turn(n.xy,u.rotation.y);
+    float3 light = normalize(float3(-.48,.79,.56));
+    float diffuse = saturate(.5+.5*dot(n,light));
+    float rim = pow(1-saturate(n.z),3.f);
+    float spec = pow(saturate(dot(n,normalize(light+float3(0,0,1)))),24.f);
+    float3 rgb = albedo*(.58+.51*diffuse)*(1-.64*occ);
+    rgb += (.095*spec+.18*rim)*float3(.87,.95,1);
+    return float4(saturate(rgb),1);
 }
 
 kernel void drawCaret(device uchar4 *out [[buffer(0)]], constant Pose &u [[buffer(1)]],
@@ -232,33 +306,11 @@ kernel void drawCaret(device uchar4 *out [[buffer(0)]], constant Pose &u [[buffe
     float3 scale = float3(rsqrt(u.rotation.w),u.rotation.w,1);
     origin /= scale;
     ray /= scale;
-    float t = .27;
-    float2 hit;
-    float3 p;
-    uint idx = pixel.y*size.x+pixel.x;
-    out[idx] = 0;
-    for (int i=0; i<88; i++) {
-        p = origin+t*ray;
-        hit = toy(p,u);
-        if (hit.x < max(.0008f,px*.17f)) break;
-        t += hit.x*.78;
-        if (t>3.15) return;
+    // Blend premultiplied samples so the frames and their shadows fade together.
+    float removal = saturate(u.shades.y);
+    float4 color = traceCaret(origin,ray,scale,px,u,removal < 1);
+    if (removal > 0 && removal < 1) {
+        color = mix(color,traceCaret(origin,ray,scale,px,u,false),removal);
     }
-    if (hit.x > max(.0015f,px*.3f)) return;
-    float2 e = float2(.002,0);
-    float3 n = normalize(float3(toy(p+e.xyy,u).x-toy(p-e.xyy,u).x,
-        toy(p+e.yxy,u).x-toy(p-e.yxy,u).x,toy(p+e.yyx,u).x-toy(p-e.yyx,u).x));
-    float3 albedo = paint(p,n,hit.y,px*.69,u);
-    float occ = saturate((.12-toy(p+n*.12,u).x)*3.5 + (.31-toy(p+n*.31,u).x)*.68);
-    n = normalize(n/scale);
-    n.xz = turn(n.xz,-u.rotation.x);
-    n.yz = turn(n.yz,u.rotation.z);
-    n.xy = turn(n.xy,u.rotation.y);
-    float3 light = normalize(float3(-.48,.79,.56));
-    float diffuse = saturate(.5+.5*dot(n,light));
-    float rim = pow(1-saturate(n.z),3.f);
-    float spec = pow(saturate(dot(n,normalize(light+float3(0,0,1)))),24.f);
-    float3 rgb = albedo*(.58+.51*diffuse)*(1-.64*occ);
-    rgb += (.095*spec+.18*rim)*float3(.87,.95,1);
-    out[idx] = uchar4(uchar3(saturate(rgb)*255+.5),255);
+    out[pixel.y*size.x+pixel.x] = uchar4(color*255+.5);
 }

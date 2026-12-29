@@ -21,19 +21,21 @@ Click the circled chevron in the menu bar or reopen the app to bring back the co
 
 **Auto** flips the shades up when Caret slows down and takes them off for naps, hearts and dizzy spells. Choose **On**, **Up** or **Off** to keep them in one position. Click the preview for a wink.
 
-**Gang** wears a sideways cap, red bandana and gold hoop. Look for the little cheek scar and crooked grin. In Auto, Gang shows off the raised eyebrows at rest.
+**Gang** wears a sideways cap, red bandana and gold hoop. Look for the cheek scar and a tiny fang. Each look has its own expression, from Bare’s wide eyes to Beanie’s wink.
 
 ## Try it
 
 | Your move | Caret's reaction |
 | --- | --- |
 | Move slowly, then quickly | Walk, then run |
-| Click, right-click, middle-click | Tap, wink, jump |
+| Left-click | Hop onto the click, land and spring back |
+| Right-click | Turn around, puff a cloud over the click and blush |
+| Middle-click | Jump in place |
 | Drag or scroll | Dangle or somersault |
 | Wiggle back and forth | Hearts for a gentle wiggle, dizzy stars for a fast one |
 | Leave the pointer still | Sit, stretch, play with a ball and fall asleep |
 | Move after a nap | Wake up with a hop |
-| Press **Fart** | A little spin, a green puff and a sheepish wink |
+| Press **Fart** | A little spin, a green puff and bright red cheeks |
 
 The occasional surprise puff also happens during a long rest. Try the reaction buttons and **More moves** to see the animations on demand.
 
