@@ -21,14 +21,14 @@ Click the circled chevron in the menu bar or reopen the app to bring back the co
 
 **Auto** flips the shades up when Caret slows down and takes them off for naps, hearts and dizzy spells. Choose **On**, **Up** or **Off** to keep them in one position. Click the preview for a wink.
 
-**Gang** wears a sideways cap, red bandana and gold hoop. Look for the cheek scar and a tiny fang. Each look has its own expression, from Bare’s wide eyes to Beanie’s wink.
+**Gang** wears a sideways cap, red bandana and gold hoop. Look for the cheek scar and a square gold tooth. Each look has its own expression, from Bare’s wide eyes to Beanie’s wink.
 
 ## Try it
 
 | Your move | Caret's reaction |
 | --- | --- |
-| Move slowly, then quickly | Walk, then run |
-| Left-click | Hop onto the click, land and spring back |
+| Move slowly, then quickly | Follow the blue dot at the pointer tip, then run |
+| Left-click | Spot the click, hop onto it and spring back as the blue marks fade |
 | Right-click | Turn around, puff a cloud over the click and blush |
 | Middle-click | Jump in place |
 | Drag or scroll | Dangle or somersault |

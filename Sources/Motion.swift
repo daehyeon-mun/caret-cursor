@@ -21,27 +21,32 @@ enum Move: String, CaseIterable {
 
 // One clock drives lateral travel, airtime and compression in the rig.
 struct Hop {
-    let travel: Double
+    static let contact = 0.19
+    let approach: Double
+    let retreat: Double
     let height: Double
     let squash: Double
+    let press: Double
 
     init(_ time: Double) {
         func phase(_ a: Double, _ b: Double) -> Double {
             min(1, max(0, (time-a)/(b-a)))
         }
         func arc(_ p: Double) -> Double { 4*p*(1-p) }
-        let forward = phase(0.045,0.22)
-        let back = phase(0.31,0.57)
-        travel = forward - back
-        height = 0.60*arc(forward) + 0.43*arc(back)
-        squash = 0.14*arc(phase(0,0.055)) + 0.25*arc(phase(0.21,0.32))
-            + 0.13*arc(phase(0.56,0.64))
+        func smooth(_ x: Double) -> Double { x*x*(3-2*x) }
+        let forward = phase(0.05,Self.contact)
+        let back = phase(0.31,0.56)
+        approach = smooth(forward)
+        retreat = smooth(back)
+        height = 0.56*arc(forward) + 0.35*arc(back)
+        press = arc(phase(Self.contact,0.31))
+        squash = 0.14*arc(phase(0,0.05)) + 0.21*press + 0.10*arc(phase(0.56,0.64))
     }
 }
 
 final class Motion {
     private var restingCenter = CGPoint.zero
-    private var click: (point: CGPoint, placement: CGPoint, size: CGFloat)?
+    private var click: (point: CGPoint, placement: CGPoint, size: CGFloat, start: CGPoint)?
 
     // The resting follower keeps tracking during a gesture. Only the displayed
     // position commits to the sampled click, then rejoins the moving pointer.
@@ -51,22 +56,35 @@ final class Motion {
             let u = min(1,max(0,t))
             return u*u*(3-2*u)
         }
-        let amount = move == .tap
-            ? Hop(elapsed).travel
-            : smooth(elapsed/0.28) - smooth((elapsed-1.54)/0.96)
+        if move == .tap {
+            let hop = Hop(elapsed)
+            func axis(_ start: CGFloat, _ landing: CGFloat, _ end: CGFloat) -> CGFloat {
+                start + (landing-start)*hop.approach + (end-landing)*hop.retreat
+            }
+            return CGPoint(x: axis(click.start.x,click.placement.x,restingCenter.x),
+                           y: axis(click.start.y,click.placement.y,restingCenter.y))
+        }
+        let amount = smooth(elapsed/0.28) - smooth((elapsed-1.54)/0.96)
         return CGPoint(x: restingCenter.x+(click.placement.x-restingCenter.x)*amount,
                        y: restingCenter.y+(click.placement.y-restingCenter.y)*amount)
     }
 
-    // Stage units are hundredths of the displayed character height.
+    // Keep the mark under the live pointer, then pin it to the press throughout the hop.
+    // The puff uses its final placement as its aiming reference during the turn.
     var target: CGPoint? {
-        guard let click else { return nil }
-        return CGPoint(x: 100*(click.point.x-click.placement.x)/click.size,
-                       y: 100*(click.point.y-click.placement.y)/click.size)
+        guard let point = click?.point ?? (move == .walk || move == .run ? previous : nil) else { return nil }
+        let origin = move == .fart ? (click?.placement ?? center) : center
+        let unit = 100/(click?.size ?? displaySize)
+        return CGPoint(x: (point.x-origin.x)*unit, y: (point.y-origin.y)*unit)
     }
     private(set) var move = Move.idle
     private(set) var elapsed = 0.0
-    private(set) var facing: CGFloat = 0
+    private var heading: CGFloat = 0
+    private var displaySize: CGFloat = 1
+    var facing: CGFloat {
+        guard move == .tap, let click else { return heading }
+        return min(1,max(-1,(click.point.x-click.start.x)/(click.size*0.4)))
+    }
 
     private var previous: CGPoint?
     private var press: CGPoint?
@@ -102,11 +120,13 @@ final class Motion {
         let moving = distance > 0
         let resting = quiet
         quiet = moving || buttons != 0 || clicks != 0 || scroll != 0 ? 0 : quiet + dt
+        let repeatFrom = move == .tap && click != nil && clicks & 1 != 0 ? center : nil
         elapsed += dt
         let rate = max(dt, 0.001)
         speed += (min(3000, distance / rate) - speed) * (1 - exp(-rate * 14))
         let direction = moving ? max(-1, min(1, dx / (rate * 100))) : 0
-        facing += (direction - facing) * (1 - exp(-rate * (moving ? 11 : 5)))
+        heading += (direction - heading) * (1 - exp(-rate * (moving ? 11 : 5)))
+        displaySize = max(1,size)
         follow(pointer, screen, max(1, size), dt)
         previous = pointer
 
@@ -133,7 +153,11 @@ final class Motion {
                 let margin = size*0.50
                 let placement = CGPoint(x: min(screen.maxX-margin,max(screen.minX+margin,x)),
                                         y: min(screen.maxY-margin,max(screen.minY+margin,y)))
-                click = (pointer, placement, size)
+                var start = restingCenter
+                if let from = repeatFrom, hypot(from.x-pointer.x,from.y-pointer.y) < size*1.2 {
+                    start = from
+                }
+                click = (pointer, placement, size, start)
             }
             return
         }

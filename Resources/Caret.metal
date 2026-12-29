@@ -8,7 +8,7 @@ struct Pose {
     float4 face;     // eye style, mouth style, blush, frame offset
     float4 hat;      // type, flop, bounce, vertical offset of the whole toy
     float4 shades;   // lift, removal, gaze, blink
-    float4 detail;   // expression controls, embarrassed blush, rest
+    float4 detail;   // mouth opening, brow lift, embarrassed blush, rest
 };
 
 float2 turn(float2 p, float a) {
@@ -80,6 +80,7 @@ float2 toy(float3 p, constant Pose &u, bool glasses) {
         // Sideways flat bill, button, folded bandana and brass hoop.
         float3 hoop = p - float3(-.558,-.056,.305);
         hit = nearest(hit,length(float2(length(hoop.xy)-.078,hoop.z))-.025,9);
+        p.y -= u.hat.z*.52;
         p.xy = turn(p.xy,-.164);
         float3 q = p-float3(0,.51,0);
         float cap = max(length(q*float3(.91,1,1))-.482,-q.y-.061);
@@ -148,6 +149,7 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     if (id == 9) return gold;
     if (id == 8) return float3(.092,.131,.20);
     if (id == 6 || id == 7) {
+        p.y -= u.hat.z*.52;
         float2 q = turn(p.xy,-.164);
         if (id == 6) {
             float emblem = capsule(float2(abs(q.x+.095),q.y),float2(.092,.636),float2(0,.78))-.032;
@@ -198,6 +200,8 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     if (eyes == 1 || (eyes == 2 && f.x>0)) {
         float x = min(abs(eye.x),.078f);
         mark = length(float2(abs(eye.x)-x,eye.y-.036+9*x*x))-.024;
+    } else if (u.shades.w>.7 && (u.face.y == 7 || u.face.y == 8)) {
+        mark = capsule(float2(eye.x*sign(f.x),abs(eye.y)),float2(-.052,0),float2(.057,.05))-.023;
     } else if (eyes == 3 || eyes == 8 || u.shades.w>.7) {
         float x = min(abs(eye.x),.076f);
         mark = length(float2(abs(eye.x)-x,eye.y+.023-5.5*x*x))-.020;
@@ -209,9 +213,9 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     } else {
         float radius = eyes == 7 ? .099 : .09;
         float2 q = pupil;
-        q.y = (q.y+.007)/(1-.74*u.shades.w);
+        q.y = (q.y+.007)/(1-.74*u.shades.w+.09*u.detail.y);
         mark = length(q*float2(1,.84))-radius;
-        if (eyes == 6) mark = max(mark,eye.y-.055-eye.x*sign(f.x)*.50);
+        if (eyes == 6) mark = max(mark,eye.y-.055-eye.x*sign(f.x)*.50-.029*u.detail.y);
         if (eyes == 9 && f.x>0) {
             mark = capsule(float2(abs(eye.x),eye.y),float2(0,.025),float2(.074,-.012))-.022;
         } else {
@@ -225,6 +229,7 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         float2 brow = float2(eye.x*sign(f.x),eye.y);
         float slope = eyes == 6 ? .039 : -.023;
         float y = eyes == 6 ? (f.x>0 ? .101 : .124) : .126;
+        y += u.detail.y*(f.x>0 ? .044 : .023);
         float x = clamp(brow.x,-.056f,.056f);
         float line = length(float2(brow.x-x,brow.y-y-slope*x/.056+3*x*x))-.015;
         color = mix(color,dark,ink(line,aa));
@@ -249,12 +254,30 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
         float x = clamp(lip.x,-.052f,.052f);
         mouth = length(float2(lip.x-x,lip.y+.016-12*x*x))-.019;
     }
-    if (expression == 6) {
-        float y = .016 + 1.62*(m.x+.051)*(m.x+.051);
-        mouth = max(length(m*float2(.78,1))-.108,m.y-y);
-        float tooth = max(abs(m.x-.07)-.031-.49*m.y,m.y-.029);
-        color = mix(color,white,ink(max(mouth+.008,tooth),aa));
-        mouth = max(mouth,-tooth);
+    if (expression == 7) {
+        // A little intake of breath flattens into pursed lips on landing.
+        float open = u.detail.x;
+        float2 radii = float2(.046+.017*abs(open),.037+.036*open);
+        radii.y = max(.018f,radii.y);
+        mouth = (length(m/radii)-1)*min(radii.x,radii.y);
+    }
+    if (expression == 6 || expression == 8) {
+        bool tap = expression == 8;
+        float2 lip = turn(m,tap ? .055 : -.17);
+        float jaw = .028*u.detail.x;
+        float depth = (tap ? .049 : .066)+jaw;
+        float width = tap ? .102 : .135;
+        float2 q = lip-float2(0,.024-depth);
+        q.y -= (tap ? -.85 : 1.58)*q.x*q.x;
+        mouth = (length(float2(q.x/width,q.y/depth))-1)*depth;
+        if (!tap) mouth = min(mouth,capsule(lip,float2(.069,.005),float2(.139,.049))-.017);
+        color = mix(color,navy,ink(mouth,aa));
+        // Flat enamel edge, a warm lower bevel and a small reflected highlight.
+        float2 tooth = lip-float2(.046,-.018);
+        float edge = sdBox(tooth,float2(.030,.027))-.012;
+        float3 enamel = mix(float3(.97,.51,.025),float3(1,.88,.21),smoothstep(-.036,.009,tooth.y));
+        enamel = mix(enamel,float3(1,1,.84),ink(length(tooth-float2(-.017,.015))-.012,aa));
+        return mix(color,enamel,ink(max(edge,mouth+.008),aa));
     }
     color = mix(color,navy,ink(mouth,aa));
     if (expression == 1) color = mix(color,pink,ink(max(mouth+.014,length(m-float2(.009,-.127))-.077),aa));

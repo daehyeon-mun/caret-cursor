@@ -2,6 +2,37 @@ import AppKit
 
 @main
 struct RenderTests {
+    static func verifyExpressions(_ renderer: ToyRenderer) throws {
+        for style in Hat.allCases {
+            let takeoff = Pose(.tap,0.06,-1,style)
+            let leap = Pose(.tap,0.12,-1,style)
+            let landing = Pose(.tap,0.25,-1,style)
+            let recovery = Pose(.tap,0.43,-1,style)
+            precondition(takeoff.shades.z < -0.03 && takeoff.rotation.x < 0)
+            precondition(Pose(.tap,0.06,1,style).shades.z > 0.03)
+            precondition(leap.face.y == (style == .gang ? 8 : 7))
+            precondition(leap.detail.x > 0.9 && leap.shades.w < 0.1)
+            precondition(landing.detail.x < -0.9 && landing.shades.w > 0.9)
+            precondition(landing.rotation.w < 0.85 && landing.face.z > leap.face.z)
+            precondition(recovery.shades.w < 0.1 && recovery.detail.x > 0.4)
+        }
+        let gang = Pose(.idle,0,0,.gang)
+        let nod = Pose(.idle,0.69,0,.gang)
+        precondition(nod.rotation.z > gang.rotation.z && nod.shades.w > gang.shades.w)
+        let image = try renderer.image(gang,pixels:512)
+        let data = image.dataProvider!.data!
+        let rgba = CFDataGetBytePtr(data)!
+        // Sample only the mouth. The cap and earring also contain gold.
+        var goldPixels = 0
+        for y in 300..<332 {
+            for x in 245..<275 {
+                let p = rgba + 4*(512*y+x)
+                if p[0] > 185 && p[1] > 100 && p[2] < 105 { goldPixels += 1 }
+            }
+        }
+        precondition(goldPixels > 45, "Missing gold tooth")
+    }
+
     static func verifyFade(_ renderer: ToyRenderer) throws {
         for (yaw, lift): (Float, Float) in [(0, 0), (1.2, 0), (-0.9, 1)] {
             var pose = Pose(.idle, 0, 0, .none, .on)
@@ -34,6 +65,7 @@ struct RenderTests {
     static func main() throws {
         let renderer = try ToyRenderer(shader: URL(fileURLWithPath: "Resources/Caret.metal"))
         try verifyFade(renderer)
+        try verifyExpressions(renderer)
         for style in Hat.allCases {
             let nap = Pose(.sleep,1.2,0,style)
             precondition(nap.rotation.y == 0 && nap.rotation.z < -0.9 && nap.rotation.w > 0.9)

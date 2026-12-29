@@ -136,14 +136,22 @@ struct MotionTests {
                 for mask in [1,2] {
                     tick(m,0.01,p,clicks:mask)
                     precondition(m.move == (mask == 1 ? .tap : .fart))
-                    let target = m.target!
+                    let initial = m.target!
                     if mask == 1 {
-                        precondition(target.x == 0)
-                    } else { precondition((p == home) == (target.x < 0)) }
+                        precondition(abs(m.center.x+initial.x*height/100-p.x) < 0.01)
+                        precondition((p == home) == (m.facing < 0))
+                    } else { precondition((p == home) == (initial.x < 0)) }
                     let contact = mask == 1 ? 0.27 : 0.90
                     for _ in 0..<Int(Double(hz)*contact) {
                         tick(m,1/Double(hz),CGPoint(x:p.x-18,y:p.y+12))
+                        if mask == 1 {
+                            let mark = m.target!
+                            precondition(abs(m.center.x+mark.x*height/100-p.x) < 0.01)
+                            precondition(abs(m.center.y+mark.y*height/100-p.y) < 0.01)
+                        }
                     }
+                    let target = m.target!
+                    if mask == 1 { precondition(abs(target.x) < 0.001) }
                     precondition(abs(m.center.x+target.x*height/100-p.x) < 0.01)
                     precondition(abs(m.center.y+target.y*height/100-p.y) < 0.01)
                     tick(m,3,p)
@@ -153,12 +161,32 @@ struct MotionTests {
         }
     }
 
+    static func repeatClick() {
+        let m = Motion()
+        tick(m)
+        let moving = CGPoint(x: home.x+24, y: home.y+15)
+        tick(m,1/60,moving)
+        let relative = m.target!
+        precondition(hypot(m.center.x+relative.x*height/100-moving.x,
+                           m.center.y+relative.y*height/100-moving.y) < 0.001)
+        tick(m,clicks:1)
+        tick(m,0.15)
+        let first = m.center
+        tick(m,clicks:1)
+        precondition(m.center == first && m.elapsed == 0)
+        tick(m,0.23,moving)
+        precondition(abs(m.center.x-home.x) < 0.01)
+        tick(m,0.45,moving)
+        precondition(m.move == .idle && m.target == nil)
+    }
+
     static func main() {
         durations()
         buttons()
         gestures()
         edges()
         clickTargets()
-        print("5 motion test groups passed")
+        repeatClick()
+        print("6 motion test groups passed")
     }
 }

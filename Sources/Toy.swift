@@ -13,7 +13,7 @@ struct Pose {
 
     var shades = SIMD4<Float>.zero  // lift, removal, gaze, blink
 
-    var detail = SIMD4<Float>.zero // z: embarrassed blush, w: reclining
+    var detail = SIMD4<Float>.zero // mouth opening, brow lift, embarrassed blush, recline
 
     init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat, _ glasses: Glasses = .auto,
          target: CGPoint? = nil) {
@@ -26,6 +26,10 @@ struct Pose {
             sin(.pi * min(1, max(0, (t-at)/length)))
         }
         let breathe = sin(t*3.9)
+        let gang = style == .gang
+        var gaze = side * 0.028
+        let blink = t.truncatingRemainder(dividingBy: 2.9)
+        var lids = max(0, 1-abs(blink-2.76)*11)
         rotation.x = side*0.49
         rotation.w += 0.024*breathe
         hat.x = Float(style.rawValue)
@@ -35,7 +39,8 @@ struct Pose {
         case .idle:
             rotation.y = 0.042*sin(t*2)
         case .walk, .run:
-            let run = move == .run, phase = t * (run ? 24 : 15)
+            let run = move == .run
+            let phase = t * (run ? 24 : 15) * (gang ? 0.84 : 1)
             let step = sin(phase), hop = abs(cos(phase))
             let lift: Float = run ? 0.19 : 0.12
             gait = .init(step * (run ? 0.205 : 0.135), max(0,step)*lift, max(0,-step)*lift, -0.05*hop)
@@ -44,22 +49,40 @@ struct Pose {
             rotation.w += hop*0.12-0.08
             bounce = hop * (run ? 0.23 : 0.09)
             hat.y = 0.09*sin(phase-1)
-            if run { face.y = 1 }
+            gaze = 0.044*side
+            detail.x = 0.3*hop + (run ? 0.4 : 0)
+            detail.y = 0.42*step
+            if gang {
+                rotation.z += 0.083*sin(2*phase-0.55)
+                rotation.y += 0.045*sin(phase-0.55)
+                bounce *= 0.74
+                lids = max(lids,0.34*(1-hop))
+                detail.x -= 0.44*(1-hop)
+            }
+            if run { face = .init(0,7,0.62,0) }
         case .tap:
             let hop = Hop(time)
             let air = Float(hop.height)
-            let press = Float(hop.squash)
-            rotation = .init(0,0,0.11*air,1+air*0.18-press)
-            gait.w = -0.20*air - 0.09*Float(hop.travel)
+            let press = Float(hop.press)
+            let outward = pulse(0.045,0.15)
+            let returnArc = pulse(0.31,0.25)
+            let focus = 1-ease(0.43,0.63)
+            let aim = focus*(1-Float(hop.approach)*0.83)
+            rotation = .init(side*0.32*aim, side*(0.10*returnArc-0.14*outward),
+                             0.07+0.15*outward+0.10*press-0.12*returnArc,
+                             1+air*0.18-Float(hop.squash))
+            gait.w = -0.24*air - 0.085*press
             bounce = air
-            hat.y = 0.12*sin(24*t)*pulse(0,0.64)
-            hat.z = air*0.095
-            switch style {
-            case .none: face = .init(0,2,0.6,0)
-            case .santa: face = .init(1,1,0.9,0)
-            case .beanie: face = .init(2,5,0.8,0)
-            case .gang: face = .init(6,6,0.45,0)
-            }
+            hat.y = 0.12*sin(24*t-0.8)*pulse(0,0.64)
+            hat.z = 0.073*pulse(0.10,0.17)+0.04*pulse(0.39,0.19)
+            // Look ahead of the body, wince on contact and peek back on the way out.
+            gaze = side*(0.046*aim + 0.031*returnArc)
+            lids = 0.38*pulse(0,0.059) + ease(0.165,0.20)-ease(0.27,0.32)
+            detail.x = outward + 0.52*returnArc - press
+            detail.y = outward - press + 0.6*returnArc
+            face = .init(gang ? 6 : 0,gang ? 8 : 7,(gang ? 0.34 : 0.62)+0.30*press,0)
+            if style == .beanie && t > 0.46 { face.x = 9 }
+            if style == .santa { face.z += 0.08 }
         case .wink:
             let tap = pulse(0,0.78)
             rotation.y = tap*0.23
@@ -72,7 +95,10 @@ struct Pose {
             rotation.w += up*0.1-0.26*pulse(0,0.17)-0.21*pulse(0.6,0.17)
             gait.w = up*0.11
             rotation.y = sin(t*9)*up*0.23
-            face = .init(1,1,up,0)
+            face = .init(gang ? 6 : 0,gang ? 8 : 7,0.45+0.4*up,0)
+            lids = pulse(0,0.17)+pulse(0.6,0.17)
+            detail.x = up-lids
+            detail.y = up-lids
             hat.z = up*0.055
         case .drag:
             rotation.y = -side*0.34+0.065*sin(28*t)
@@ -137,10 +163,8 @@ struct Pose {
             face.y = 2
         }
         // The eyes and mouth move independently of the frames.
-        let gang = style == .gang
-        shades.z = side * 0.028
-        let blink = t.truncatingRemainder(dividingBy: 2.9)
-        shades.w = max(0, 1-abs(blink-2.76)*11)
+        shades.z = gaze
+        shades.w = lids
         switch move {
         case .idle:
             shades.x = gang ? 0 : ease(1.1,1.4)
@@ -157,14 +181,28 @@ struct Pose {
                 rotation.y -= 0.12
             case .gang:
                 shades.y = 1
-                rotation.y += 0.10*sin(t*6)
-                rotation.w += 0.055*sin(t*12)
+                let nod = pulse(0.48,0.42) - 0.42*pulse(0.9,0.48)
+                let glance = ease(0.2,0.4)-ease(1.48,1.78)
+                shades.z -= 0.043*glance
+                rotation.x -= 0.17*(ease(0.32,0.68)-ease(1.56,1.98))
+                rotation.y += 0.065*glance
+                rotation.z += 0.15*nod
+                rotation.w -= 0.049*nod
+                detail.x = -0.44*nod+0.21*glance
+                detail.y = glance-1.24*nod
+                shades.w = max(lids,0.41*nod)
                 face = .init(6,6,0.46,0)
             }
         case .walk, .run:
             if move == .walk { shades.x = 1 }
-            if gang { face.y = 6; face.x = 6 }
-        case .tap, .wink, .jump, .roll, .wake:
+            if gang {
+                face = .init(6,6,0.42,0)
+                shades.y = 1
+            }
+        case .tap, .jump:
+            if gang || style == .none { shades.y = 1 }
+            else { shades.x = 1 }
+        case .wink, .roll, .wake:
             shades.x = 1
             if move == .wake && t < 0.24 { face = .init(7,2,0.5,0) }
             if move == .wink { face.y = 4 }
