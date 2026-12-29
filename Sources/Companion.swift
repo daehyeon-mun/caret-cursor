@@ -57,8 +57,10 @@ final class Companion {
         let level: NSWindow.Level = motion.move == .fart ? .init(rawValue: NSWindow.Level.popUpMenu.rawValue+1) : .statusBar
         if overlay.level != level { overlay.level = level }
         let p = motion.center
-        let frame = NSRect(x: (p.x-size*1.5).rounded(), y: (p.y-size).rounded(),
-                           width: ceil(size*3), height: size*2)
+        // A side change can put the pointer more than one body height above the toy.
+        let extent = ceil(size*3)
+        let frame = NSRect(x: (p.x-extent/2).rounded(), y: (p.y-extent/2).rounded(),
+                           width: extent, height: extent)
         if overlay.frame != frame { overlay.setFrame(frame, display: false) }
         try desktop.show(motion.move, time: motion.elapsed, facing: motion.facing,
                          hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt, target: motion.target)
