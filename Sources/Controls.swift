@@ -4,12 +4,14 @@ final class Preferences: ObservableObject {
     private let defaults: UserDefaults
     @Published var hat: Hat { didSet { defaults.set(hat.rawValue, forKey: "hat") } }
     @Published var size: Double { didSet { defaults.set(size, forKey: "size") } }
+    @Published var glasses: Glasses { didSet { defaults.set(glasses.rawValue, forKey: "glasses") } }
     @Published var enabled = true
 
     init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: ["hat": 1, "size": 58.0])
         hat = Hat(rawValue: defaults.integer(forKey: "hat")) ?? .santa
+        glasses = Glasses(rawValue: defaults.integer(forKey: "glasses")) ?? .auto
         size = min(112, max(32, defaults.double(forKey: "size")))
     }
 }
@@ -58,7 +60,7 @@ struct Controls: View {
                         VStack(spacing: 2) {
                             Image(nsImage: icons[hat.rawValue]).resizable().frame(width: 54, height: 54)
                                 .padding(.vertical,-7)
-                            Text(["Bare", "Santa", "Beanie"][hat.rawValue])
+                            Text(["Bare", "Santa", "Beanie", "Gang"][hat.rawValue])
                                 .foregroundStyle(selected ? blue : ink)
                         }
                         .frame(maxWidth: .infinity).frame(height: 76)
@@ -70,6 +72,16 @@ struct Controls: View {
                 }
             }
             .padding(.horizontal, 18)
+            HStack(spacing: 10) {
+                Image(systemName: "sunglasses.fill").font(.system(size: 18))
+                Picker("Sunglasses", selection: $preferences.glasses) {
+                    ForEach(Glasses.allCases, id: \.self) { mode in
+                        Text(["Auto","On","Up","Off"][mode.rawValue]).tag(mode)
+                    }
+                }.labelsHidden().pickerStyle(.segmented)
+                    .help("Auto changes with each reaction. Up lifts the glasses onto the forehead.")
+                    .onChange(of: preferences.glasses) { _,_ in perform(.idle) }
+            }.padding(.horizontal, 21).padding(.top, 16)
             HStack(spacing: 12) {
                 Image(systemName: "minus.magnifyingglass")
                 Slider(value: $preferences.size, in: 32...112) { Text("Cursor size") }.labelsHidden()

@@ -46,7 +46,7 @@ final class Companion {
             rehearsal.step(dt: dt, pointer: .zero, screen: screen, size: 100,
                            buttons: 0, clicks: 0, scroll: 0)
             try preview.show(rehearsal.move, time: rehearsal.elapsed, facing: 0,
-                             hat: preferences.hat, size: 114, dt: dt)
+                             hat: preferences.hat, glasses: preferences.glasses, size: 114, dt: dt)
         }
         guard preferences.enabled && !panelOpen else {
             if overlay.isVisible { overlay.orderOut(nil) }
@@ -57,7 +57,7 @@ final class Companion {
                            width: ceil(size*2.34), height: size*2)
         if overlay.frame != frame { overlay.setFrame(frame, display: false) }
         try desktop.show(motion.move, time: motion.elapsed, facing: motion.facing,
-                         hat: preferences.hat, size: size, dt: dt)
+                         hat: preferences.hat, glasses: preferences.glasses, size: size, dt: dt)
         if !overlay.isVisible { overlay.orderFrontRegardless() }
     }
 }

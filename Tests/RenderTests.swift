@@ -7,9 +7,16 @@ struct RenderTests {
         var samples = 0
         for hat in Hat.allCases {
             for move in Move.allCases {
-                for i in 0..<21 {
-                    let time = Double(i)*0.105
-                    let pose = Pose(move,time,sin(time*7),hat)
+                for i in 0..<(21 * Glasses.allCases.count) {
+                    let time = Double(i % 21)*0.105
+                    let mode = Glasses.allCases[i / 21]
+                    let pose = Pose(move,time,sin(time*7),hat,mode)
+                    switch mode {
+                    case .auto: break
+                    case .on: precondition(pose.shades.x == 0 && pose.shades.y == 0)
+                    case .up: precondition(pose.shades.x == 1 && pose.shades.y == 0)
+                    case .off: precondition(pose.shades.y == 1)
+                    }
                     let image = try renderer.image(pose, pixels: 128)
                     let data = image.dataProvider!.data!
                     let bytes = CFDataGetBytePtr(data)!
@@ -26,6 +33,10 @@ struct RenderTests {
                 }
             }
         }
+        precondition(Pose(.idle, 0, 0, .santa).shades.x == 0)
+        precondition(Pose(.idle, 1.5, 0, .santa).shades.x == 1)
+        precondition(Pose(.idle, 0, 0, .gang).shades.y == 1)
+        precondition(Pose(.sleep, 0, 0, .beanie).shades.y == 1)
         print("Passed \(samples) Metal render checks")
     }
 }

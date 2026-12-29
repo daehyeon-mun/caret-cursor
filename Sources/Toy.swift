@@ -1,7 +1,8 @@
 import AppKit
 import Metal
 
-enum Hat: Int, CaseIterable { case none, santa, beanie }
+enum Hat: Int, CaseIterable { case none, santa, beanie, gang }
+enum Glasses: Int, CaseIterable { case auto, on, up, off }
 
 // Matches Pose in Caret.metal. Angles are radians, distances are in toy space.
 struct Pose {
@@ -10,7 +11,9 @@ struct Pose {
     var face = SIMD4<Float>.zero
     var hat = SIMD4<Float>.zero
 
-    init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat) {
+    var shades = SIMD4<Float>.zero  // lift, removal, gaze, blink
+
+    init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat, _ glasses: Glasses = .auto) {
         let t = Float(time), side = Float(facing)
         func ease(_ a: Float, _ b: Float) -> Float {
             let x = min(1, max(0, (t-a)/(b-a)))
@@ -28,7 +31,6 @@ struct Pose {
         switch move {
         case .idle:
             rotation.y = 0.042*sin(t*2)
-            if t.truncatingRemainder(dividingBy: 2.9) > 2.75 { face.x = 3 }
         case .walk, .run:
             let run = move == .run, phase = t * (run ? 24 : 15)
             let step = sin(phase), hop = abs(cos(phase))
@@ -70,7 +72,7 @@ struct Pose {
             rotation.x += 4 * .pi * ease(0,0.8)
             rotation.y = 0.48*sin(12*t)*(1-ease(1.3,2))
             rotation.w -= 0.22*pulse(0.68,1.3)
-            face = .init(4,3,0.4,-0.057)
+            face = .init(4,3,0.4,-0.018)
         case .love:
             let beat = abs(sin(t*7))
             rotation.y = 0.23*sin(7*t)
@@ -83,7 +85,7 @@ struct Pose {
             rotation.y = nap ? -0.18 : -0.065
             rotation.z = nap ? 0.35 : -0.08
             gait.w = -0.08
-            if nap { face = .init(3,2,0.6,-0.065) }
+            if nap { face = .init(3,2,0.6,-0.02) }
         case .stretch:
             let reach = pulse(0,1.5)
             rotation.w += 0.24*reach
@@ -108,6 +110,50 @@ struct Pose {
             gait.y = max(0,-chase)*0.26
             gait.z = max(0,chase)*0.26
             face.y = 2
+        }
+        // The eyes and mouth move independently of the frames.
+        let gang = style == .gang
+        shades.z = side * 0.028
+        let blink = t.truncatingRemainder(dividingBy: 2.9)
+        shades.w = max(0, 1-abs(blink-2.76)*11)
+        switch move {
+        case .idle:
+            shades.x = gang ? 0 : ease(1.1,1.4)
+            shades.z += sin(t*3.1)*0.021
+            if gang {
+                shades.y = 1
+                rotation.y += 0.10*sin(t*6)
+                rotation.w += 0.055*sin(t*12)
+                face.x = 6
+                face.y = 4
+            } else if t > 1.6 && t < 2.2 { face.y = 1 }
+        case .walk, .run:
+            if move == .walk { shades.x = 1 }
+            if gang { face.y = 4; face.x = 6 }
+        case .tap, .wink, .jump, .roll, .wake:
+            shades.x = 1
+            if move == .wake && t < 0.24 { face = .init(7,2,0.5,0) }
+            if move == .wink { face.y = 4 }
+        case .drag, .dizzy, .love, .stretch, .sleep:
+            shades.y = 1
+            if move == .drag { face.x = 7 }
+        case .sit:
+            shades.x = 1
+            shades.y = ease(0.55,0.84)
+            face.x = gang ? 6 : 0
+            face.y = gang ? 4 : 5
+            face.z = gang ? 0 : 0.6
+            shades.z = 0.032*sin(t*2.5)
+        case .play:
+            shades.y = 1
+            shades.z = 0.043*sin(t*6.28)
+        case .fart:
+            shades.x = 1
+            if t > 2.27 { face = .init(7,2,1,0) }
+        }
+        if glasses != .auto {
+            shades.x = glasses == .up ? 1 : 0
+            shades.y = glasses == .off ? 1 : 0
         }
         hat.w = (rotation.w-1)*0.78 + bounce + (style == .none ? 0.12 : 0)
     }

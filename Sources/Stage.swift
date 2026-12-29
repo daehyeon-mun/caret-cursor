@@ -16,8 +16,8 @@ final class Stage: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ move: Move, time: Double, facing: CGFloat, hat: Hat, size: CGFloat, dt: Double) throws {
-        var pose = Pose(move, time, facing, hat)
+    func show(_ move: Move, time: Double, facing: CGFloat, hat: Hat, glasses: Glasses = .auto, size: CGFloat, dt: Double) throws {
+        var pose = Pose(move, time, facing, hat, glasses)
         if let old = previous {
             let mix = Float(1-exp(-dt * 36))
             for axis in 0..<4 {
@@ -25,6 +25,9 @@ final class Stage: NSView {
                 if axis < 3 { delta = remainderf(delta,2 * .pi) }
                 pose.rotation[axis] = old.rotation[axis] + mix * delta
             }
+            let swing = Float(1-exp(-dt*16))
+            pose.shades.x = old.shades.x + (pose.shades.x-old.shades.x)*swing
+            pose.shades.y = old.shades.y + (pose.shades.y-old.shades.y)*swing
             pose.gait = old.gait + (pose.gait-old.gait)*mix
             pose.hat.w = old.hat.w + (pose.hat.w-old.hat.w)*mix
         }

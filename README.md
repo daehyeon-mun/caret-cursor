@@ -1,6 +1,6 @@
 # Caret Cursor
 
-A little blue caret in sunglasses that chases your Mac pointer. It has two feet, three looks, and occasionally very poor manners.
+A little blue caret in sunglasses that chases your Mac pointer. It has two feet, four looks, and occasionally very poor manners.
 
 [Download for macOS](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.zip) · [Watch the demo](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.mp4)
 
@@ -13,9 +13,15 @@ Requires macOS 14 or later and a Metal-capable Mac. The zip contains a universal
 
 1. Unzip the download, move **Caret Cursor** to Applications and open it.
 2. The app is ad hoc signed and has not been notarized by Apple. If macOS blocks it, review the source or build locally. To allow the download, use **Open Anyway** in System Settings → Privacy & Security after the first launch attempt.
-3. Choose **Bare**, **Santa** or **Beanie** and adjust the size. Press **Done** to send your companion to the desktop.
+3. Choose **Bare**, **Santa**, **Beanie** or **Gang** and adjust the size. Press **Done** to send your companion to the desktop.
 
-Click the circled chevron in the menu bar or reopen the app to bring back the controls. Use the switch to pause following or **Quit** to exit. The panel shows a larger live preview while the desktop companion is hidden. Your hat and size are saved on this Mac.
+Click the circled chevron in the menu bar or reopen the app to bring back the controls. Use the switch to pause following or **Quit** to exit. The panel shows a larger live preview while the desktop companion is hidden. Your style, glasses and size are saved on this Mac.
+
+## Sunglasses and expressions
+
+**Auto** flips the shades up when Caret slows down and takes them off for naps, hearts and dizzy spells. Choose **On**, **Up** or **Off** to keep them in one position. Click the preview for a wink.
+
+**Gang** wears a sideways cap, red bandana and gold hoop. Look for the little cheek scar and crooked grin. In Auto, Gang shows off the raised eyebrows at rest.
 
 ## Try it
 
