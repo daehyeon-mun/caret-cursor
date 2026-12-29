@@ -1,0 +1,157 @@
+import AppKit
+import Metal
+
+enum Hat: Int, CaseIterable { case none, santa, beanie }
+
+// Matches Pose in Caret.metal. Angles are radians, distances are in toy space.
+struct Pose {
+    var rotation = SIMD4<Float>(0, 0, 0.07, 1)
+    var gait = SIMD4<Float>.zero
+    var face = SIMD4<Float>.zero
+    var hat = SIMD4<Float>.zero
+
+    init(_ move: Move, _ time: Double, _ facing: CGFloat, _ style: Hat) {
+        let t = Float(time), side = Float(facing)
+        func ease(_ a: Float, _ b: Float) -> Float {
+            let x = min(1, max(0, (t-a)/(b-a)))
+            return x*x*(3-2*x)
+        }
+        func pulse(_ at: Float, _ length: Float) -> Float {
+            sin(.pi * min(1, max(0, (t-at)/length)))
+        }
+        let breathe = sin(t*3.9)
+        rotation.x = side*0.49
+        rotation.w += 0.024*breathe
+        hat.x = Float(style.rawValue)
+        hat.y = 0.022*sin(t*4-0.7)
+        var bounce: Float = 0
+        switch move {
+        case .idle:
+            rotation.y = 0.042*sin(t*2)
+            if t.truncatingRemainder(dividingBy: 2.9) > 2.75 { face.x = 3 }
+        case .walk, .run:
+            let run = move == .run, phase = t * (run ? 24 : 15)
+            let step = sin(phase), hop = abs(cos(phase))
+            let lift: Float = run ? 0.19 : 0.12
+            gait = .init(step * (run ? 0.205 : 0.135), max(0,step)*lift, max(0,-step)*lift, -0.05*hop)
+            rotation.y = step*0.112 - (run ? 0.21 : 0.07)*side
+            rotation.x += step*0.105 + side*0.11
+            rotation.w += hop*0.12-0.08
+            bounce = hop * (run ? 0.23 : 0.09)
+            hat.y = 0.09*sin(phase-1)
+            if run { face.y = 1 }
+        case .tap, .wink:
+            let tap = pulse(0, move == .tap ? 0.46 : 0.78)
+            rotation.w -= 0.21*pulse(0,0.24)
+            rotation.y = tap * (move == .tap ? -0.21 : 0.23)
+            gait.y = tap*0.23
+            face = .init(move == .wink ? 2 : 1, 1, tap, 0)
+            hat.y = 0.115*sin(15*t)*tap
+        case .jump, .wake:
+            let up = pulse(0.12,0.5)
+            bounce = up*0.58
+            rotation.w += up*0.1-0.26*pulse(0,0.17)-0.21*pulse(0.6,0.17)
+            gait.w = up*0.11
+            rotation.y = sin(t*9)*up*0.23
+            face = .init(1,1,up,0)
+            hat.z = up*0.055
+        case .drag:
+            rotation.y = -side*0.34+0.065*sin(28*t)
+            rotation.w = 1.12
+            face.y = 2
+            gait = .init(0.21*sin(25*t),0.08,0.08,-0.16)
+        case .roll:
+            rotation.y = -2 * .pi * ease(0,0.65)
+            rotation.w = 0.94
+            gait.w = -0.18
+            bounce = 0.24*pulse(0,0.65)
+            face = .init(1,2,0.85,0)
+        case .dizzy:
+            rotation.x += 4 * .pi * ease(0,0.8)
+            rotation.y = 0.48*sin(12*t)*(1-ease(1.3,2))
+            rotation.w -= 0.22*pulse(0.68,1.3)
+            face = .init(4,3,0.4,-0.057)
+        case .love:
+            let beat = abs(sin(t*7))
+            rotation.y = 0.23*sin(7*t)
+            bounce = beat*0.17
+            face = .init(5,1,1,0)
+            hat.y = 0.08*sin(t*14)
+        case .sit, .sleep:
+            let nap = move == .sleep
+            rotation.w = (nap ? 0.59 : 1-0.2*ease(0,0.36)) + breathe*0.026
+            rotation.y = nap ? -0.18 : -0.065
+            rotation.z = nap ? 0.35 : -0.08
+            gait.w = -0.08
+            if nap { face = .init(3,2,0.6,-0.065) }
+        case .stretch:
+            let reach = pulse(0,1.5)
+            rotation.w += 0.24*reach
+            rotation.z = -0.29*reach
+            gait.w = -0.15*reach
+            face = .init(3,2,0.3,0)
+        case .fart:
+            let turn = ease(0.13,0.61)-ease(1.55,2.09)
+            let puff = pulse(0.79,0.42)
+            rotation.x = turn*3.55
+            rotation.z = 0.07-0.36*turn
+            rotation.y = 0.1*sin(31*t)*turn
+            rotation.w += -0.19*pulse(0.49,0.37) + puff*0.11
+            bounce = 0.24*puff
+            face = t < 1.6 ? .init(3,3,1,0) : .init(2,1,1,0)
+            hat.z = 0.095*puff
+        case .play:
+            let chase = sin(t*6.28)
+            rotation.y = -0.31*chase
+            rotation.x = 0.72*chase
+            rotation.z = -0.35*abs(chase)
+            gait.y = max(0,-chase)*0.26
+            gait.z = max(0,chase)*0.26
+            face.y = 2
+        }
+        hat.w = (rotation.w-1)*0.78 + bounce + (style == .none ? 0.12 : 0)
+    }
+}
+
+final class ToyRenderer {
+    private let pipeline: MTLComputePipelineState
+    private let queue: MTLCommandQueue
+    private var storage: MTLBuffer?
+
+    enum Failure: Error { case unavailable, renderFailed }
+    init(shader: URL) throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            throw Failure.unavailable
+        }
+        self.queue = queue
+        let library = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
+        guard let function = library.makeFunction(name: "drawCaret") else { throw Failure.unavailable }
+        pipeline = try device.makeComputePipelineState(function: function)
+    }
+
+    func image(_ pose: Pose, pixels: Int) throws -> CGImage {
+        let count = pixels*pixels*4
+        if storage == nil || storage!.length < count {
+            storage = queue.device.makeBuffer(length: count, options: .storageModeShared)
+        }
+        guard let storage, let cmd = queue.makeCommandBuffer(),
+              let encoder = cmd.makeComputeCommandEncoder() else { throw Failure.unavailable }
+        var data = pose
+        encoder.setComputePipelineState(pipeline)
+        encoder.setBuffer(storage, offset: 0, index: 0)
+        encoder.setBytes(&data, length: MemoryLayout<Pose>.stride, index: 1)
+        encoder.dispatchThreads(MTLSize(width: pixels, height: pixels, depth: 1),
+                                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+        encoder.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        if let error = cmd.error { throw error }
+        guard let provider = CGDataProvider(data: Data(bytes: storage.contents(), count: count) as CFData),
+              let image = CGImage(width: pixels, height: pixels, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: pixels*4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { throw Failure.renderFailed }
+        return image
+    }
+}
