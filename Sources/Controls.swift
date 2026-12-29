@@ -40,6 +40,8 @@ struct Controls: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 34, height: 34).accessibilityHidden(true)
                 Text("Caret Cursor").font(.system(size: 19, weight: .bold, design: .rounded))
                 Spacer()
                 Toggle("Follow pointer", isOn: $preferences.enabled)

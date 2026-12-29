@@ -18,7 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = status.button!
-        button.image = NSImage(systemSymbolName: "chevron.up.circle.fill",accessibilityDescription:"Caret Cursor")
+        let icon = NSApp.applicationIconImage.copy() as? NSImage
+        icon?.size = NSSize(width: 22, height: 22)
+        button.image = icon
+        button.setAccessibilityLabel("Caret Cursor")
         button.toolTip = "Caret Cursor"
         button.target = self
         button.action = #selector(toggle)

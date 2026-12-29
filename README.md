@@ -12,10 +12,10 @@ A little blue caret in sunglasses that chases your Mac pointer. It has two feet,
 Requires macOS 14 or later and a Metal-capable Mac. The zip contains a universal app for Apple silicon and Intel.
 
 1. Unzip the download, move **Caret Cursor** to Applications and open it.
-2. The app is ad hoc signed and has not been notarized by Apple. If macOS blocks it, review the source or build locally. To allow the download, use **Open Anyway** in System Settings → Privacy & Security after the first launch attempt.
+2. The app is ad hoc signed and has not been notarized by Apple. If macOS says “Caret Cursor Not Opened”, choose **Done**. If you trust the download, go to **System Settings → Privacy & Security** and choose **Open Anyway** next to Caret Cursor. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 3. Choose **Bare**, **Santa**, **Beanie** or **Gang** and adjust the size. Press **Done** to send your companion to the desktop.
 
-Click the circled chevron in the menu bar or reopen the app to bring back the controls. Use the switch to pause following or **Quit** to exit. The panel shows a larger live preview while the desktop companion is hidden. Your style, glasses and size are saved on this Mac.
+Click the blue character in the menu bar or reopen the app to bring back the controls. Use the switch to pause following or **Quit** to exit. The panel shows a larger live preview while the desktop companion is hidden. Your style, glasses and size are saved on this Mac.
 
 ## Sunglasses and expressions
 
