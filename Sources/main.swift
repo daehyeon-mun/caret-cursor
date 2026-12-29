@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPanel() {
+        guard let panel, let status else { return }
         if let anchor = status.button?.window, let screen = anchor.screen,
            screen.frame.intersects(anchor.frame) {
             let area = screen.visibleFrame
