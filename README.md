@@ -4,6 +4,9 @@ A little blue caret in sunglasses that chases your Mac pointer. It has two feet,
 
 [Download for macOS](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.zip) · [Watch the demo](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.mp4)
 
+[![Caret follows the pointer, tries on hats and reacts to gestures](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.gif)](https://github.com/daehyeon-mun/caret-cursor/releases/latest/download/Caret-Cursor.mp4)
+
+
 ## Getting started
 
 Requires macOS 14 or later and a Metal-capable Mac. The zip contains a universal app for Apple silicon and Intel.
