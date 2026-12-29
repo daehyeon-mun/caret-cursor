@@ -84,7 +84,13 @@ float3 paint(float3 p, float3 n, float id, float aa, constant Pose &u) {
     if (id == 3) return u.hat.x < 1.5 ? float3(.99,.028,.127) : float3(1,.76,.105);
     if (id == 4) return float3(1,.38,.12);
     float3 color = mix(blue,sky,smoothstep(.68-aa,.68+aa,abs(n.z)));
-    if (p.z < 0) return mix(color,sky,(1-smoothstep(.29,.45,abs(p.x)))*(1-smoothstep(.32,.56,abs(p.y))));
+    if (p.z < 0) {
+        if (abs(u.gait.x) >= .001) return color;
+        // Keep the blue piping on the outer edge, even over the rounded back.
+        float3 back = float3(abs(p.x),p.y,0);
+        float border = join(limb(back,float3(.542,-.51,0)),limb(back,float3(-.542,-.51,0)),.155);
+        return mix(blue,sky,ink(border+.087,aa));
+    }
     float2 f = p.xy;
     f.y += .078;
     float2 eye = float2(abs(f.x)-.204,f.y-.202-u.face.w);
